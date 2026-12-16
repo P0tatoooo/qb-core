@@ -956,6 +956,18 @@ function QBCore.Player.ForceDeleteCharacter(citizenid, sourceplayer)
             pcall(function() exports['MyCity_Appearance']:OnCharacterWiped(citizenid) end)
         end
 
+        -- Police bracelets of this character end with it: kept in the Tab's
+        -- list, tagged « Terminé ».
+        if GetResourceState('MyCity_Tab') == 'started' and Player and Player.PlayerData.charinfo then
+            local charinfo = Player.PlayerData.charinfo
+            local ok, err = pcall(function()
+                exports['MyCity_Tab']:FinishBraceletsOfCharacter(charinfo.firstname, charinfo.lastname)
+            end)
+            if not ok then
+                print(('^1[qb-core] Wipe de %s : bracelets non terminés (%s)^7'):format(citizenid, tostring(err)))
+            end
+        end
+
         local result = MySQL.query.await('DELETE FROM players WHERE citizenid = @citizenid', {['@citizenid'] = citizenid})
         local result = MySQL.query.await('DELETE FROM player_vehicles WHERE citizenid = @citizenid AND premium = "no" AND job = "civ"', {
             ['@citizenid'] = citizenid
