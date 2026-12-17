@@ -961,7 +961,7 @@ function QBCore.Player.ForceDeleteCharacter(citizenid, sourceplayer)
         if GetResourceState('MyCity_Tab') == 'started' and Player and Player.PlayerData.charinfo then
             local charinfo = Player.PlayerData.charinfo
             local ok, err = pcall(function()
-                exports['MyCity_Tab']:FinishBraceletsOfCharacter(charinfo.firstname, charinfo.lastname)
+                exports['MyCity_Tab']:FinishBraceletsOfCharacter(charinfo.firstname, charinfo.lastname, citizenid)
             end)
             if not ok then
                 print(('^1[qb-core] Wipe de %s : bracelets non terminés (%s)^7'):format(citizenid, tostring(err)))
