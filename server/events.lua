@@ -379,6 +379,9 @@ Citizen.CreateThread(function()
         print('^1[qb-core] La colonne `jobs`.`loyaltycard` manque : aucune entreprise ne donnera de carte de fidélité. Voir MyCity_CoreV2/sql/job_loyaltycard.sql.^0')
     end
 
+    -- Les grades complétés ci-dessous, à réécrire dans la base : { grades json, nom }
+    local filledGrades = {}
+
     for k,v in pairs(jobs) do
         local grades = json.decode(v.grades) or {}
 
@@ -387,15 +390,22 @@ Citizen.CreateThread(function()
         -- période fait échouer l'onglet Grades de la tablette. Les entreprises
         -- créées avant que MyCity_CoreV2 ne mette ses grades en forme *avant*
         -- de les écrire en ont gardé : on comble ce qui manque, sans toucher à
-        -- ce qui a été réglé.
+        -- ce qui a été réglé. La période est la même pour tous : 15 min, celle de
+        -- la boucle de paie. Ce qui a été comblé est réécrit dans `jobs`.`grades`,
+        -- pour que la base dise la même chose que le jeu (1 $ par défaut, 15 min).
+        local filled = false
         for level, grade in pairs(grades) do
             if type(grade) == 'table' then
-                grade.label = grade.label or grade.name
-                grade.level = grade.level or level
-                grade.salary = tonumber(grade.salary) or 1
-                grade.period = grade.period or { label = 'Aucune', time = 0 }
+                if grade.label == nil and grade.name ~= nil then grade.label = grade.name; filled = true end
+                if grade.level == nil then grade.level = level; filled = true end
+                if tonumber(grade.salary) == nil then grade.salary = 1; filled = true
+                elseif type(grade.salary) ~= 'number' then grade.salary = tonumber(grade.salary); filled = true end
+                if type(grade.period) ~= 'table' or tonumber(grade.period.time) ~= 900000 then
+                    grade.period = { label = '15 Minutes', time = 900000 }; filled = true
+                end
             end
         end
+        if filled then filledGrades[#filledGrades + 1] = { json.encode(grades), v.name } end
 
         jobsData[v.name] = {
             name = v.name,
@@ -414,6 +424,18 @@ Citizen.CreateThread(function()
 
     QBCore.Shared.Jobs = jobsData
     exports['qb-core']:UpdateJobs(QBCore.Shared.Jobs)
+
+    -- Un seul aller-retour pour toutes les entreprises complétées, sans attendre la réponse :
+    -- le démarrage n'a pas à patienter, et une seconde fois il n'y a plus rien à réécrire.
+    if #filledGrades > 0 then
+        MySQL.prepare('UPDATE jobs SET grades = ? WHERE name = ?', filledGrades, function(res)
+            if res == nil then
+                print(('^1[qb-core] Grades complétés (1 $, 15 min) non réécrits dans `jobs` : %d entreprise(s)^0'):format(#filledGrades))
+            else
+                print(('^2[qb-core] Grades complétés réécrits dans `jobs` (1 $, 15 min) : %d entreprise(s)^0'):format(#filledGrades))
+            end
+        end)
+    end
 
     local gangs = MySQL.query.await('SELECT * FROM gangs', {})
     local pvpTypes = MySQL.query.await('SELECT * FROM pvptypes', {})
